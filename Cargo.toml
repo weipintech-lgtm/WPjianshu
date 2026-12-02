@@ -1,0 +1,65 @@
+[package]
+name = "sharemouse-rs"
+version = "0.1.0"
+edition = "2021"
+description = "Cross-platform (macOS + Windows) ShareMouse Pro alternative written in Rust"
+authors = ["ShareMouse-RS Contributors"]
+
+[dependencies]
+# Async runtime & networking
+tokio = { version = "1.40", features = ["rt-multi-thread", "net", "sync", "time", "io-util", "macros", "fs"] }
+socket2 = { version = "0.5", features = ["all"] }
+
+# Serialization & config
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+bincode = "1.3"
+directories = "5.0"
+uuid = { version = "1.10", features = ["v4", "serde"] }
+hostname = "0.4"
+chrono = { version = "0.4", features = ["serde"] }
+
+# Cryptography (AES-256-GCM + PBKDF2-HMAC-SHA256)
+aes-gcm = "0.10"
+pbkdf2 = { version = "0.12", features = ["simple"] }
+hmac = "0.12"
+sha2 = "0.10"
+rand = "0.8"
+
+# Clipboard & image compression
+arboard = "3.4"
+png = "0.17"
+
+# Multi-monitor display detection
+display-info = "0.5"
+
+# Native GUI (eframe / egui) & native file picker
+eframe = "0.29"
+rfd = "0.15"
+
+# Logging & error handling
+anyhow = "1.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-graphics = "0.24"
+core-foundation = "0.10"
+libc = "0.2"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_System_Shutdown",
+    "Win32_System_Power",
+    "Win32_Graphics_Gdi",
+    "Win32_Devices_Display",
+] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
