@@ -1,4 +1,4 @@
-name: Build & Release (macOS + Windows)
+name: Build & Release Installers (macOS + Windows)
 
 on:
   push:
@@ -23,22 +23,29 @@ jobs:
           - name: macos-arm64
             os: macos-latest
             target: aarch64-apple-darwin
-            bin_name: sharemouse-rs
-            archive_name: ShareMouse-RS-macos-arm64.tar.gz
+            arch_label: arm64
           - name: macos-x86_64
             os: macos-latest
             target: x86_64-apple-darwin
-            bin_name: sharemouse-rs
-            archive_name: ShareMouse-RS-macos-x86_64.tar.gz
+            arch_label: x86_64
           - name: windows-x86_64
             os: windows-latest
             target: x86_64-pc-windows-msvc
-            bin_name: sharemouse-rs.exe
-            archive_name: ShareMouse-RS-windows-x86_64.zip
+            arch_label: x86_64
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Determine release version
+        id: ver
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "version=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=0.1.0-dev" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -57,29 +64,43 @@ jobs:
       - name: Build release binary
         run: cargo build --release --locked --target ${{ matrix.target }}
 
-      - name: Package macOS archive
+      - name: Build macOS .dmg installer
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          mkdir -p dist
-          cp "target/${{ matrix.target }}/release/${{ matrix.bin_name }}" dist/
-          cp README.md dist/
-          tar -czf "${{ matrix.archive_name }}" -C dist .
+          chmod +x packaging/macos/build_dmg.sh
+          ./packaging/macos/build_dmg.sh \
+            "target/${{ matrix.target }}/release/sharemouse-rs" \
+            "${{ matrix.arch_label }}" \
+            "${{ steps.ver.outputs.version }}" \
+            "dist"
 
-      - name: Package Windows archive
+      - name: Build Windows Setup .exe (Inno Setup) & portable .zip
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item "target/${{ matrix.target }}/release/${{ matrix.bin_name }}" dist/
-          Copy-Item README.md dist/
-          Compress-Archive -Path dist/* -DestinationPath "${{ matrix.archive_name }}" -Force
+          $ver = "${{ steps.ver.outputs.version }}"
+          # Build graphical Windows installer (.exe)
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc "/DAppVersion=$ver" "packaging\windows\installer.iss"
+          # Also build portable zip
+          New-Item -ItemType Directory -Force -Path dist\portable | Out-Null
+          Copy-Item "target\${{ matrix.target }}\release\sharemouse-rs.exe" dist\portable\
+          Copy-Item README.md dist\portable\
+          Compress-Archive -Path dist\portable\* -DestinationPath "dist\ShareMouse-RS-$ver-windows-x86_64-portable.zip" -Force
 
-      - name: Upload build artifact
+      - name: Upload installer artifacts
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
-          path: ${{ matrix.archive_name }}
+          path: |
+            dist/*.dmg
+            dist/*-setup.exe
+            dist/*-portable.zip
 
   release:
     name: Publish GitHub Release
@@ -87,7 +108,7 @@ jobs:
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
     steps:
-      - name: Download all build artifacts
+      - name: Download all installer artifacts
         uses: actions/download-artifact@v4
         with:
           path: artifacts
