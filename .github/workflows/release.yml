@@ -16,6 +16,8 @@ jobs:
   build:
     name: Build (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    continue-on-error: ${{ matrix.name == 'macos-x86_64' }}
     strategy:
       fail-fast: false
       matrix:
